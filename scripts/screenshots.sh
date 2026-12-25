@@ -20,18 +20,27 @@ xcodebuild build \
   -derivedDataPath build \
   CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= | tail -n 5
 
-BIN="$(find build/Build/Products -maxdepth 2 -name "$SCHEME.app" | head -n 1)/Contents/MacOS/$SCHEME"
-[ -x "$BIN" ] || { echo "Could not find $SCHEME.app in build/Build/Products" >&2; exit 1; }
+APP="$(find "$PWD/build/Build/Products" -maxdepth 2 -name "$SCHEME.app" | head -n 1)"
+[ -n "$APP" ] || { echo "Could not find $SCHEME.app in build/Build/Products" >&2; exit 1; }
 
 # The rest of the screen should be nothing but the desktop.
 osascript -e 'tell application "Finder" to close every window' > /dev/null 2>&1 || true
+if [ -n "${CI:-}" ]; then
+  # GitHub's Macs have a black desktop.
+  ls "/System/Library/Desktop Pictures" "/System/Library/Desktop Pictures/Solid Colors" || true
+  osascript -e 'with timeout of 20 seconds' \
+    -e 'tell application "System Events" to tell every desktop to set picture to "/System/Library/Desktop Pictures/Solid Colors/Stone.png"' \
+    -e 'end timeout' || true
+  sleep 3
+fi
 
 capture() {
-  local scene="$1" file="$TMP/$1.png" region="$TMP/$1.txt" pid waited=0 bytes
-  # -ApplePersistenceIgnoreState keeps macOS from restoring windows of an earlier run.
-  "$BIN" -screenshot "$scene" -screenshot-region "$region" -ApplePersistenceIgnoreState YES > "$TMP/$scene.log" 2>&1 &
-  pid=$!
-  while [ ! -s "$region" ] && [ "$waited" -lt 60 ] && kill -0 "$pid" 2> /dev/null; do
+  local scene="$1" file="$TMP/$1.png" region="$TMP/$1.txt" waited=0 bytes
+  # Through open, so that the app comes to the front. The other arguments keep macOS from restoring windows of an earlier
+  # run, and hide the scroll bars that a Mac without a trackpad always shows.
+  open -n "$APP" --stderr "$TMP/$scene.log" --args -screenshot "$scene" -screenshot-region "$region" \
+    -ApplePersistenceIgnoreState YES -AppleShowScrollBars WhenScrolling
+  while [ ! -s "$region" ] && [ "$waited" -lt 60 ]; do
     sleep 1
     waited=$((waited + 1))
   done
@@ -40,10 +49,10 @@ capture() {
     screencapture -x -R "$(cat "$region")" "$file" || true
   else
     echo "$scene did not get ready" >&2
-    tail -n 20 "$TMP/$scene.log" >&2
+    tail -n 20 "$TMP/$scene.log" >&2 || true
   fi
-  kill "$pid" 2> /dev/null || true
-  wait "$pid" 2> /dev/null || true
+  pkill -f "$APP/Contents/MacOS/$SCHEME" || true
+  sleep 1
 
   # An empty screen compresses to far less.
   bytes="$( [ -f "$file" ] && wc -c < "$file" | tr -d ' ' || echo 0)"
