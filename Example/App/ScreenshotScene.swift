@@ -19,7 +19,7 @@ enum ScreenshotScene: String {
     func arrange(openShelf: () -> Void) async {
         try? await Task.sleep(for: .seconds(1))
         guard let window = NSApp.windows.first(where: { !($0 is NSPanel) && $0.isVisible }), let screen = window.screen else {
-            print("The window is not on a screen")
+            NSLog("The window is not on a screen")
             return
         }
         NSApp.appearance = NSAppearance(named: self == .strip ? .darkAqua : .aqua)
@@ -39,7 +39,7 @@ enum ScreenshotScene: String {
         try? await Task.sleep(for: .seconds(4))
 
         guard NSApp.windows.contains(where: { $0 is NSPanel && $0.isVisible }) else {
-            print("The shelf is not open")
+            NSLog("The shelf is not open")
             return
         }
         guard let path = UserDefaults.standard.string(forKey: "screenshot-region") else { return }
