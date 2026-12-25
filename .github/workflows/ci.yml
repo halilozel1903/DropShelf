@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+      - name: Select the newest stable Xcode 27
+        run: |
+          xcode=$(for app in /Applications/Xcode_27*.app; do realpath "$app"; done | grep -viE 'beta|candidate' | sort -uV | tail -n 1)
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Test
+        run: swift test
+
+  example:
+    name: Example app
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+      - name: Select the newest stable Xcode 27
+        run: |
+          xcode=$(for app in /Applications/Xcode_27*.app; do realpath "$app"; done | grep -viE 'beta|candidate' | sort -uV | tail -n 1)
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Install XcodeGen
+        run: which xcodegen || brew install xcodegen
+      - name: Generate project
+        working-directory: Example
+        run: xcodegen generate
+      - name: Build for macOS
+        run: |
+          xcodebuild build \
+            -project Example/DropShelfDemo.xcodeproj \
+            -scheme Wayfarer \
+            -destination 'platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO
+
+  xcode-26:
+    name: Builds with Xcode 26
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: swift build
+
+  screenshots:
+    name: README screenshots
+    if: github.event_name != 'pull_request'
+    needs: [test, example]
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Select the newest stable Xcode 27
+        run: |
+          xcode=$(for app in /Applications/Xcode_27*.app; do realpath "$app"; done | grep -viE 'beta|candidate' | sort -uV | tail -n 1)
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Install XcodeGen
+        run: which xcodegen || brew install xcodegen
+      - name: Generate project
+        working-directory: Example
+        run: xcodegen generate
+      - name: Capture screenshots
+        run: bash scripts/screenshots.sh shelf strip
+      - name: Commit screenshots
+        run: bash scripts/commit-screenshots.sh
