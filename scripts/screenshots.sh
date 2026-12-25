@@ -29,7 +29,7 @@ osascript -e 'tell application "Finder" to close every window' > /dev/null 2>&1 
 capture() {
   local scene="$1" file="$TMP/$1.png" region="$TMP/$1.txt" pid waited=0 bytes
   # -ApplePersistenceIgnoreState keeps macOS from restoring windows of an earlier run.
-  "$BIN" -screenshot "$scene" "$region" -ApplePersistenceIgnoreState YES > "$TMP/$scene.log" 2>&1 &
+  "$BIN" -screenshot "$scene" -screenshot-region "$region" -ApplePersistenceIgnoreState YES > "$TMP/$scene.log" 2>&1 &
   pid=$!
   while [ ! -s "$region" ] && [ "$waited" -lt 60 ] && kill -0 "$pid" 2> /dev/null; do
     sleep 1

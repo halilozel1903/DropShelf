@@ -1,28 +1,27 @@
 import AppKit
 import SwiftUI
 
-/// Scenes that CI captures for the README, opened with `-screenshot <scene> <file>`. When the window and the shelf are in
-/// their places, the app writes the part of the screen to capture into the file. Normal launches are not affected.
+/// Scenes that CI captures for the README, opened with `-screenshot <scene> -screenshot-region <file>`. When the window and
+/// the shelf are in their places, the app writes the part of the screen to capture into the file. Normal launches are not
+/// affected.
 enum ScreenshotScene: String {
     case shelf
     case strip
 
-    private static let arguments = ProcessInfo.processInfo.arguments
-
-    private static func argument(_ offset: Int) -> String? {
-        guard let index = arguments.firstIndex(of: "-screenshot"), arguments.indices.contains(index + offset) else { return nil }
-        return arguments[index + offset]
-    }
-
+    // AppKit reads arguments in pairs of a name and a value. It would take a value of its own for a document to open, and
+    // then not open the window.
     static var current: ScreenshotScene? {
-        argument(1).flatMap(ScreenshotScene.init(rawValue:))
+        UserDefaults.standard.string(forKey: "screenshot").flatMap(ScreenshotScene.init(rawValue:))
     }
 
     /// Puts the window next to the shelf, opens the shelf, and reports.
     @MainActor
     func arrange(openShelf: () -> Void) async {
         try? await Task.sleep(for: .seconds(1))
-        guard let window = NSApp.windows.first(where: { !($0 is NSPanel) && $0.isVisible }), let screen = window.screen else { return }
+        guard let window = NSApp.windows.first(where: { !($0 is NSPanel) && $0.isVisible }), let screen = window.screen else {
+            print("The window is not on a screen")
+            return
+        }
         NSApp.appearance = NSAppearance(named: self == .strip ? .darkAqua : .aqua)
         NSApp.activate()
         let frame = screen.visibleFrame.insetBy(dx: 4, dy: 4)
@@ -39,7 +38,11 @@ enum ScreenshotScene: String {
         // The thumbnails come from Quick Look.
         try? await Task.sleep(for: .seconds(4))
 
-        guard let path = Self.argument(2), NSApp.windows.contains(where: { $0 is NSPanel && $0.isVisible }) else { return }
+        guard NSApp.windows.contains(where: { $0 is NSPanel && $0.isVisible }) else {
+            print("The shelf is not open")
+            return
+        }
+        guard let path = UserDefaults.standard.string(forKey: "screenshot-region") else { return }
         // screencapture counts from the top of the screen, AppKit from the bottom.
         let region = [frame.minX, screen.frame.maxY - frame.maxY, frame.width, frame.height].map { String(Int($0)) }.joined(separator: ",")
         try? region.write(toFile: path, atomically: true, encoding: .utf8)
